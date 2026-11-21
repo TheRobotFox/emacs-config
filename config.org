@@ -769,13 +769,14 @@ Goals open in the Eldoc pane, which then follows point; =M-o d= toggles it.
 Org savanna branch
 #+begin_src emacs-lisp
   (use-package org
-    :demand t
-    :straight (org :host nil
-                   :repo "https://git.savannah.gnu.org/git/emacs/org-mode.git"
-                   :branch "main"
-                   :local-repo "org"
-                   :files ("lisp/*.el" "lisp/org-version.el" "lisp/org-loaddefs.el" "etc")
-                   :build t))
+  :demand t
+  :straight (org :type git
+                 :host nil
+                 :repo "https://git.sr.ht/~bzg/org-mode"
+                 :branch "main"
+                 :local-repo "org"
+                 :files ("lisp/*.el" "lisp/org-version.el" "lisp/org-loaddefs.el" "etc")
+                 :build t))
   
   (use-package org-eldoc
     :straight org-contrib
