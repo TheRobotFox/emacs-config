@@ -18,13 +18,14 @@
   "Last fitted scale, excluding manual zoom.")
 
 (defun my/reading-scale-for-window (window)
-  "Choose a capped reading scale for WINDOW.  Text fills 65% of a window
-spanning its frame; beside a pane or in a split, 95%, leaving slim margins."
+  "Fit text to 65% of a full-width WINDOW, or 95% of a narrower one."
   (if (integerp olivetti-body-width)
-      (let ((fill (if (eq window (frame-root-window window)) 0.65 0.95)))
+      (let* ((width (window-total-width window))
+             (root (frame-root-window (window-frame window)))
+             (fill (if (= width (window-total-width root)) 0.65 0.95)))
         (max my/reading-scale
              (min my/reading-max-scale
-                  (/ (round (* 10 (/ (log (/ (* fill (window-total-width window)) olivetti-body-width))
+                  (/ (round (* 10 (/ (log (/ (* fill width) olivetti-body-width))
                                      (log text-scale-mode-step))))
                      10.0))))
     my/reading-scale))

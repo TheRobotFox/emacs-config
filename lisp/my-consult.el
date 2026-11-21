@@ -1,12 +1,13 @@
 ;;; my-consult.el --- Additional Consult readers -*- lexical-binding: t; -*-
 
 ;;; Commentary:
-;; Consult-based selection with previews for TODO markers and project files.
+;; Consult readers for notes, TODO markers and project files.
 
 ;;; Code:
 (require 'consult)
 (require 'hl-todo)
 (require 'project)
+(cl-eval-when (compile) (require 'org-note-graph-commands))
 
 (defvar my/consult-todo-history nil)
 
@@ -60,6 +61,38 @@ PROMPT, PREDICATE, HISTORY and DEFAULTS follow project.el's file reader."
                   :history history
                   :add-history (mapcar #'file-relative-name (ensure-list defaults))
                   :state (consult--file-preview))))
+
+(defun my/consult--note-preview (graph choices)
+  "Preview the first source of a finder choice in the selected editor."
+  (let ((open (consult--temporary-files))
+        (jump (consult--jump-preview))
+        (origin (current-buffer)))
+    (lambda (action text)
+      (pcase action
+        ('preview
+         (let* ((vertex (cdr (assoc text choices)))
+                (source (and vertex (car (org-note-graph-find-locations graph vertex))))
+                (label (and source (org-note-graph-label graph source)))
+                (buffer (and label (funcall open (plist-get label :file)))))
+           (switch-to-buffer (or buffer origin) 'norecord)
+           (funcall jump action (and buffer (plist-get label :begin)))))
+        ('return (funcall open))))))
+
+(defun my/consult-note ()
+  "Find a note with source previews, or capture a new title."
+  (interactive)
+  (require 'org-note-graph-commands)
+  (let ((graph (org-note-graph-current-graph)))
+    (org-note-graph-find
+     graph org-note-graph-create-function
+     (lambda (prompt choices predicate require-match)
+       (save-window-excursion
+         (when-let* ((editor (and (window-dedicated-p) (get-mru-window))))
+           (select-window editor 'norecord))
+         (consult--read choices :prompt prompt :category 'org-note-graph
+                        :predicate predicate :require-match require-match
+                        :annotate (plist-get completion-extra-properties :annotation-function)
+                        :state (my/consult--note-preview graph choices)))))))
 
 (provide 'my-consult)
 ;;; my-consult.el ends here

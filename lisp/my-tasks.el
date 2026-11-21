@@ -17,7 +17,8 @@
 (require 'seq)
 (require 'subr-x)
 
-(declare-function org-note-graph-query-compile "org-note-graph-query" (text))
+(declare-function org-note-graph-vertices "org-note-graph-core" (graph))
+(declare-function org-note-graph-label "org-note-graph-core" (graph vertex))
 (declare-function my/org-graph "my-notes" ())
 
 (defgroup my/tasks nil "Personal project and task workflow." :group 'org)
@@ -106,11 +107,6 @@ When NODE is non-nil, assign a file ID for stable links."
   "Remember ROOT so its tasks remain discoverable after restarting Emacs."
   (project-remember-project (cons 'transient root)))
 
-(defun my/task--project-target (root)
-  "Position capture under Tasks in ROOT's repository note."
-  (set-buffer (my/project-note-buffer root))
-  (my/task--tasks-heading))
-
 (defun my/task-inbox-file ()
   "Return the notes inbox."
   (expand-file-name "inbox.org" my/notes-directory))
@@ -125,13 +121,6 @@ When NODE is non-nil, assign a file ID for stable links."
 		 (file+headline ,file "Tasks")
 		 "* TODO %?\n%a\n%i\n" :empty-lines 1))))
     (org-capture nil "p")))
-
-(defun my/project-tasks ()
-  "Open the Tasks heading in the current or selected project's note."
-  (interactive)
-  (my/task--project-target (my/task-project-root t))
-  (pop-to-buffer-same-window (current-buffer))
-  (org-fold-show-context 'agenda))
 
 (defun my/project-note-buffer (root)
   "Visit ROOT's repository note and run `my/project-note-hook' at file level."
@@ -149,7 +138,15 @@ When NODE is non-nil, assign a file ID for stable links."
 (defun my/project-note ()
   "Open or create the current project's repository note."
   (interactive)
-  (pop-to-buffer-same-window (my/project-note-buffer (my/task-project-root t))))
+  (pop-to-buffer (my/project-note-buffer (my/task-project-root t))
+                 '((display-buffer-same-window) (category . org-note-graph-visit))))
+
+(defun my/project-tasks ()
+  "Open the Tasks heading in the current or selected project's note."
+  (interactive)
+  (my/project-note)
+  (my/task--tasks-heading)
+  (org-fold-show-context 'agenda))
 
 (defun my/project-notes ()
   "Return the existing notes of the known local projects."
@@ -163,10 +160,11 @@ When NODE is non-nil, assign a file ID for stable links."
 
 (defun my/task-agenda-files ()
   "Return the note graph's task files, the extra files and project notes."
-  (require 'org-note-graph-query)
-  (let ((files (append (mapcar (lambda (row) (plist-get (car row) :file))
-                               (funcall (org-note-graph-query-compile "location[todo]") (my/org-graph) nil))
-                       my/task-extra-files (my/project-notes))))
+  (let* ((graph (my/org-graph))
+         (files (append (cl-loop for v in (org-note-graph-vertices graph)
+                                 for a = (org-note-graph-label graph v)
+                                 when (plist-get a :todo) collect (plist-get a :file))
+                        my/task-extra-files (my/project-notes))))
     (delete-dups
      (mapcar #'file-truename
              (seq-filter #'my/task--available-file-p (mapcar #'expand-file-name files))))))

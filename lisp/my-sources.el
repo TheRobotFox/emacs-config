@@ -6,10 +6,9 @@
 (require 'url)
 (require 'url-handlers)
 (require 'dom)
-(require 'org-note-graph-core)
+(require 'org-note-graph-org)
 
 (declare-function my/org-graph "my-notes" ())
-(declare-function org-note-graph-query "org-note-graph-commands" (graph &optional text context))
 (declare-function eww "eww" (url &optional new-buffer buffer))
 (defvar url-http-response-status)
 (defvar url-http-end-of-headers)
@@ -136,10 +135,11 @@ Fill the fields, then C-c C-c cleans the entry and generates its key."
 
 (defun my/source-notes (&optional keys)
   "Return Citar's key-to-files map from document metadata, optionally for KEYS."
-  (let ((notes (make-hash-table :test #'equal)))
-    (dolist (location (org-note-graph-objects (my/org-graph)) notes)
-      (when (eq (plist-get location :type) 'note)
-        (when-let* ((key (cdr (assoc "CITEKEY" (plist-get location :properties))))
+  (let ((graph (my/org-graph)) (notes (make-hash-table :test #'equal)))
+    (dolist (v (org-note-graph-vertices graph) notes)
+      (let ((location (org-note-graph-label graph v)))
+        (when-let* (((eq (plist-get location :type) 'note))
+                    (key (cdr (assoc "CITEKEY" (plist-get location :properties))))
                     ((or (not keys) (member key keys))))
           (push (plist-get location :file) (gethash key notes)))))))
 
@@ -228,7 +228,12 @@ Fill the fields, then C-c C-c cleans the entry and generates its key."
 (defun my/source-queue ()
   "Find a reading-tagged note, independently of bibliography and acquisition."
   (interactive)
-  (org-note-graph-query (my/org-graph) "location[type=note] & #reading"))
+  (let* ((graph (my/org-graph))
+         (notes (cl-loop for v in (org-note-graph-vertices graph)
+                         for a = (org-note-graph-label graph v)
+                         when (and (eq (plist-get a :type) 'note) (member "reading" (plist-get a :tags)))
+                         collect v)))
+    (org-note-graph-location-visit graph (org-note-graph-location-pick graph notes "Reading: "))))
 
 (defun my/source-has-notes ()
   "Return Citar's predicate using one document snapshot."

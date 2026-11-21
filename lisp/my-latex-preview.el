@@ -14,6 +14,16 @@
   (save-excursion
     (save-match-data (nth 4 (syntax-ppss)))))
 
+(defun my/latex-comment-texmathp (probe)
+  "Run PROBE inside code comments using TeX's own sexp syntax."
+  (if (eq (bound-and-true-p preview-auto-check-function) #'my/latex-comment-preview-p)
+      (and (my/latex-comment-preview-p)
+           (let ((forward-sexp-function nil)) (funcall probe)))
+    (funcall probe)))
+
+(with-eval-after-load 'texmathp
+  (advice-add 'texmathp :around #'my/latex-comment-texmathp))
+
 (defun my/latex-comment-preview-setup ()
   "Enable comment previews with a cached copy of the shared TeX preamble."
   (interactive)
@@ -28,7 +38,9 @@
       (copy-file (expand-file-name "latex/preview-master.tex" user-emacs-directory)
                  master t)
       (setq-local TeX-master master)))
-  (setq-local preview-protect-point t
+  ;; Let preview-auto render complete formulas on either side of point.
+  (setq-local preview-protect-point nil
+              preview-auto-reveal t
               preview-auto-cache-preamble nil
               preview-auto-check-function #'my/latex-comment-preview-p
               preview-locating-previews-message nil

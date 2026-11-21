@@ -181,6 +181,11 @@ Side panes for documentation and processes; language sections register their REP
     "s" #'my/popup-toggle-side)
   (keymap-global-set "M-o" my/popup-command-map))
 
+(add-to-list 'display-buffer-alist
+             '((category . org-note-graph-visit)
+               (display-buffer-same-window display-buffer-use-some-window)
+               (some-window . mru)))
+
 (with-eval-after-load 'dired
   (keymap-set dired-mode-map "<mouse-2>" #'dired-mouse-find-file))
 (setopt eldoc-echo-area-use-multiline-p nil
@@ -270,7 +275,7 @@ Side panes for documentation and processes; language sections register their REP
 
 ** Consult
 
-=my-consult= adds previews for TODO markers (=M-s t/T=) and project files (=C-x p f=).
+Preview notes with =C-c n f=, TODO markers with =M-s t/T=, and project files with =C-x p f=.
 
 #+begin_src emacs-lisp
 (use-package consult
@@ -326,24 +331,28 @@ Side panes for documentation and processes; language sections register their REP
   :straight nil
   :bind (("M-s t" . my/consult-todos)
          ("M-s T" . my/consult-project-todos))
-  :autoload my/consult-project-file
+  :autoload (my/consult-project-file my/consult-note)
   :custom (project-read-file-name-function #'my/consult-project-file))
 #+end_src
 
-** Embark
+** Which-key and Embark
 
-=C-.= acts on the target, =C-;= runs its default action; =C-h= after a prefix lists the prefix's keys.
+Pause after a prefix or press =C-h= to see its keys. =C-.= acts on the target and =C-;= runs its default action.
 
 #+begin_src emacs-lisp
+(use-package which-key
+  :straight nil
+  :demand t
+  :bind ("C-h B" . which-key-show-top-level)
+  :custom (which-key-show-early-on-C-h t)
+  :config (which-key-mode 1))
+
 (use-package embark
   :bind
   (("C-." . embark-act)
    ("C-;" . embark-dwim)
-   ("C-h B" . embark-bindings)
    :map minibuffer-local-map
    ("C-c C-o" . embark-export))
-  :init
-  (setq prefix-help-command #'embark-prefix-help-command)
   :config
   ;; Link following acts at point; any ensuing prompt asks for a destination.
   (add-to-list 'embark-target-injection-hooks
@@ -658,7 +667,13 @@ Block comment continuation on =RET=; banners, Doxygen skeletons and source files
 
 #+begin_src emacs-lisp
 (use-package haskell-mode
+  :straight (:pre-build
+             (let ((patch (locate-user-emacs-file "lisp/haskell-ghci-prompt.patch")))
+               (unless (or (zerop (call-process "git" nil nil nil "apply" "--reverse" "--check" patch))
+                           (zerop (call-process "git" nil nil nil "apply" patch)))
+                 (error "Check GHCi startup prompt order against haskell-mode"))))
   :hook
+  (haskell-mode . interactive-haskell-mode)
   (haskell-mode . my/haskell-prettify-setup)
   (haskell-mode . eglot-ensure)
   :init
@@ -1053,13 +1068,19 @@ Agenda files come from the note index; rows name notes by title. Tags are note g
 
 *** Capture
 
-=C-c c=: =t= inbox task, =b= backlog idea, =?= question, =s= source bookmark.
+=C-c c=: =n= note, =t= inbox task, =b= backlog idea, =?= question, =s= source bookmark.
 Project tasks use =C-x p C=.
 
 #+begin_src emacs-lisp
 (setq org-capture-templates
       '(("t" "Inbox task" entry (file my/task-inbox-file)
          "* TODO %?\n%a\n%i\n" :empty-lines 1)
+        ("n" "Note" plain (file my/notes-capture-file) "%?"
+         :hook (lambda () (insert "#+title: " (org-capture-get :note-title) "\n\n"))
+         :no-save t :before-finalize (lambda ()
+                                      (org-with-point-at 1 (org-id-get-create))
+                                      (save-buffer))
+         :jump-to-captured t)
         ("b" "Backlog idea or plan" entry
          (file+headline "~/org/ideas.org" "Backlog")
          "* IDEA %?\nAdded: %U\n%a\n%i\n" :empty-lines 1)
@@ -1092,23 +1113,7 @@ Project tasks use =C-x p C=.
 ** Notes
 *** Note graph
 
-The document graph contains native Org locations and links. IDs name locations;
-=id:= references and =in:= memberships connect the nearest ID-bearing source to
-the target location. =def:/satz:= introduce terms/statements separately, using an
-explicit name or their enclosing named location’s name. Omitted relation participants
-use the preceding participant marker, stopping at a heading/note-top. Math and prose
-retain native bounds. =satz:= composes same-kind fragments belonging to that marker.
-
-Queries operate on a prose view of fine declaration locations; =.= is the location
-at point. =::= steps inward through containment, =::*= broadens to contents.
-The raw term graph remains available through the prose graph’s =:terms= data.
-
-=C-c n=: =f= find/create, =i= insert, =q= query, =b/l= incoming/outgoing references,
-=t= add a file tag, =h= lint, =r= refresh, =C= ID, =d/s= definition/statement marker,
-=x/m/R= extract/merge/rename. =M-o n= toggles context. Edit aliases with native Org.
-Refile headings to existing destinations directly; prose extraction, new notes and
-whole-note merges use capture review. Moves warn about implicit context changes.
-Rename updates shared names and explicit references, leaving descriptions and prose.
+Use =C-c C-l= to insert a =rel:= link.
 
 #+begin_src emacs-lisp
 (use-package org-note-graph
@@ -1119,23 +1124,21 @@ Rename updates shared names and explicit references, leaving descriptions and pr
   :demand t
   :config
   (require 'my-notes)
-  (require 'org-note-graph-consult)
-  (setq org-note-graph-capture-directory my/notes-directory
-        org-note-graph-graph-function #'my/note-graph
-        org-note-graph-open-function #'my/popup-open-source
-        org-note-graph-read-function #'org-note-graph-consult-read)
+  (setq org-note-graph-graph-function #'my/note-graph
+        org-note-graph-create-function #'my/notes-capture)
   (org-note-graph-enable-links)
   (org-link-set-parameters "rel" :face '(:underline (:style dots)))
-  (add-hook 'after-change-functions #'my/notes-invalidate)
-  (add-hook 'after-save-hook #'my/notes-invalidate)
-  (add-hook 'after-revert-hook #'my/notes-invalidate)
+  (org-link-set-parameters "query" :follow (lambda (path _arg) (my/notes-query path)))
+  (add-hook 'org-mode-hook #'my/notes-watch-buffer)
   (add-hook 'my/project-note-hook #'my/project-note-index)
   (add-hook 'my/project-note-hook #'my/notes-invalidate-all)
   (with-eval-after-load 'magit
     (add-hook 'magit-post-refresh-hook #'my/notes-invalidate-all 90))
   (defvar my/notes-context-timer (run-with-idle-timer 0.6 t #'my/notes-follow-context))
   (keymap-set org-note-graph-context-view-mode-map "g"
-              (lambda () (interactive) (my/notes-refresh) (org-note-graph-context-refresh)))
+              (lambda () (interactive)
+                (with-selected-window (my/popup-source-window)
+                  (call-interactively #'org-note-graph-context))))
   (add-to-list 'my/popup-documentation-modes 'org-note-graph-context-view-mode))
 
 (defun my/notes-mark-definition ()
@@ -1152,8 +1155,8 @@ Rename updates shared names and explicit references, leaving descriptions and pr
   "Toggle context for the note in the editing window."
   (interactive)
   (my/popup-toggle
-   (lambda (buffer) (equal (buffer-name buffer) org-note-graph-context-buffer))
-   (lambda () (org-note-graph-context (my/note-graph)))))
+   (lambda (buffer) (equal (buffer-name buffer) "*Note context*"))
+   (lambda () (call-interactively #'org-note-graph-context))))
 (keymap-set my/popup-command-map "n" #'my/notes-toggle-context)
 
 (defun my/notes-push-mark (function &rest arguments)
@@ -1163,32 +1166,31 @@ Rename updates shared names and explicit references, leaving descriptions and pr
     (apply function arguments)))
 (advice-add 'push-mark :around #'my/notes-push-mark)
 
+(defun my/notes-query (text)
+  (let ((graph (my/note-graph)))
+    (org-note-graph-query graph text (org-note-graph-query-here graph buffer-file-name (point)))))
+
 (defvar-keymap my/notes-map
-  "f" #'org-note-graph-find
-  "i" #'org-note-graph-insert-link
-  "b" #'org-note-graph-backlinks
-  "l" #'org-note-graph-forward-links
+  "f" #'my/consult-note
+  "e" #'my/notes-extract
+  "m" #'org-note-graph-merge
+  "w" #'org-note-graph-refile
+  "c" #'my/notes-toggle-context
+  "b" (lambda () (interactive) (my/notes-query "? → ."))
+  "l" (lambda () (interactive) (my/notes-query ". → ?"))
   "t" #'org-note-graph-add-tag
   "h" #'org-note-graph-lint
   "r" #'my/notes-refresh
   "C" #'org-id-get-create
   "d" #'my/notes-mark-definition
   "s" #'my/notes-mark-statement
-  "x" #'org-note-graph-extract
-  "m" #'org-note-graph-merge
-  "R" #'org-note-graph-rename
   "q" #'org-note-graph-query)
 (keymap-global-set "C-c n" my/notes-map)
 #+end_src
 
 *** Sources and reading
 
-Citar owns bibliography, citations and attachments. Source captures create notes
-with =CITEKEY= and a =reading= tag; the reading picker simply queries that tag.
-=C-c r=: =a= capture, =q= reading notes, =s= show document alongside its note,
-=b= bibliography entry, =B= browse, =S= notes, =A= associate, =D= import metadata,
-=F= attach a file. Documents are retrieved when requested. Existing =reading.org=
-entries remain available for manual reorganization.
+The reading queue is the set of notes tagged =reading=. Citar uses =CITEKEY= to associate source notes with references.
 
 #+begin_src emacs-lisp
 (use-package citar

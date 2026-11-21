@@ -1,0 +1,14 @@
+--- a/haskell-commands.el
++++ b/haskell-commands.el
+@@ -118,9 +118,9 @@
+                                                           (when haskell-interactive-set-+c
+                                                             '(":set +c"))) ; :type-at in GHC 8+
+                                                   "\n"))
+-          (haskell-process-send-string process ":set prompt \"\\4\"")
+           (haskell-process-send-string process (format ":set prompt-cont \"%s\""
+-                                                       haskell-interactive-prompt-cont)))
++                                                       haskell-interactive-prompt-cont))
++          (haskell-process-send-string process ":set prompt \"\\4\""))
+ 
+     :live (lambda (process buffer)
+             (when (haskell-process-consume

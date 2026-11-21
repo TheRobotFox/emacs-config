@@ -142,11 +142,6 @@ Documentation uses slot -1; processes and other output share slot 0."
   (select-window (or (my/popup-display buffer)
                      (user-error "No room for a supporting pane"))))
 
-(defun my/popup-open-source (buffer)
-  "Open BUFFER in the editing window belonging to the selected pane."
-  (select-window (my/popup-source-window))
-  (switch-to-buffer buffer))
-
 (defun my/popup-toggle (predicate show)
   "Hide the visible pane whose buffer satisfies PREDICATE, or call SHOW.
 SHOW runs in the editing window; PREDICATE receives a buffer."
