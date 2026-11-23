@@ -6,7 +6,7 @@
 (require 'url)
 (require 'url-handlers)
 (require 'dom)
-(require 'org-note-graph-org)
+(require 'note-tools)
 
 (declare-function my/org-graph "my-notes" ())
 (declare-function eww "eww" (url &optional new-buffer buffer))
@@ -136,12 +136,12 @@ Fill the fields, then C-c C-c cleans the entry and generates its key."
 (defun my/source-notes (&optional keys)
   "Return Citar's key-to-files map from document metadata, optionally for KEYS."
   (let ((graph (my/org-graph)) (notes (make-hash-table :test #'equal)))
-    (dolist (v (org-note-graph-vertices graph) notes)
-      (let ((location (org-note-graph-label graph v)))
-        (when-let* (((eq (plist-get location :type) 'note))
+    (dolist (v (note-graph-vertices graph) notes)
+      (let ((location (note-graph-label graph v)))
+        (when-let* (((eq (cadr v) 'note))
                     (key (cdr (assoc "CITEKEY" (plist-get location :properties))))
                     ((or (not keys) (member key keys))))
-          (push (plist-get location :file) (gethash key notes)))))))
+          (push (car v) (gethash key notes)))))))
 
 (defun my/source-capture-target ()
   "Select or import a reference, then position capture in its source note."
@@ -229,11 +229,11 @@ Fill the fields, then C-c C-c cleans the entry and generates its key."
   "Find a reading-tagged note, independently of bibliography and acquisition."
   (interactive)
   (let* ((graph (my/org-graph))
-         (notes (cl-loop for v in (org-note-graph-vertices graph)
-                         for a = (org-note-graph-label graph v)
-                         when (and (eq (plist-get a :type) 'note) (member "reading" (plist-get a :tags)))
+         (notes (cl-loop for v in (note-graph-vertices graph)
+                         for a = (note-graph-label graph v)
+                         when (and (eq (cadr v) 'note) (member "reading" (plist-get a :tags)))
                          collect v)))
-    (org-note-graph-location-visit graph (org-note-graph-location-pick graph notes "Reading: "))))
+    (note-org-visit (note-tools-pick-place graph notes))))
 
 (defun my/source-has-notes ()
   "Return Citar's predicate using one document snapshot."

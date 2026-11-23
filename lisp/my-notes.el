@@ -1,5 +1,5 @@
 ;;; my-notes.el --- Personal note snapshots and live context -*- lexical-binding: t; -*-
-(require 'org-note-graph-browse)
+(require 'org-note-graph)
 (require 'my-tasks)
 (require 'my-popup)
 
@@ -37,7 +37,7 @@
                       (with-current-buffer buffer
                         (org-with-wide-buffer (buffer-substring-no-properties (point-min) (point-max))))
                     (with-temp-buffer (insert-file-contents file) (buffer-string)))))
-        (setq cached (puthash file (cons stamp (org-note-graph-org-build file text)) my/parsed-notes))))
+        (setq cached (puthash file (cons stamp (note-org-document file text)) my/parsed-notes))))
     (cdr cached)))
 
 (defun my/org-graph ()
@@ -52,18 +52,13 @@
                                                      (and (buffer-modified-p) (my/indexed-note-p)
                                                           (string-suffix-p ".org" buffer-file-name)))
                                               collect (buffer-file-name b))))))
-             (documents (mapcar #'my/parsed-note files))
-             (graph (org-note-graph-create
-                     (cl-loop for doc in documents append
-                              (mapcar (lambda (v) (cons v (org-note-graph-label doc v)))
-                                      (org-note-graph-vertices doc)))
-                     (cl-mapcan #'org-note-graph-edges documents))))
+             (graph (note-graph-union #'ignore (mapcar #'my/parsed-note files))))
         (dolist (old (seq-difference my/note-files files #'equal)) (remhash old my/parsed-notes))
         (setq my/note-files files org-id-extra-files files
-              my/document-snapshot (org-note-graph-org-named graph)))))
+              my/document-snapshot (note-org-connect graph)))))
 
 (defun my/note-graph ()
-  (or my/term-snapshot (setq my/term-snapshot (org-note-graph-notes-build (my/org-graph)))))
+  (or my/term-snapshot (setq my/term-snapshot (note-terms-build (my/org-graph)))))
 
 (defun my/notes-refresh ()
   "Reread the collection, including unsaved edits."
@@ -88,12 +83,6 @@
   (let ((title (string-trim (or my/notes-capture-title (read-string "Note title: ")))))
     (prog1 (my/notes-new-file title) (org-capture-put :note-title title))))
 
-(defun my/notes-extract ()
-  (interactive)
-  (org-with-wide-buffer
-   (org-back-to-heading t)
-   (org-note-graph-extract (my/notes-new-file (org-link-display-format (org-get-heading t))))))
-
 (defun my/notes-capture (title)
   "Start an ordinary note capture with TITLE supplied by the finder."
   (select-window (my/popup-source-window))
@@ -111,11 +100,11 @@
                    (equal where my/notes-last-point))
         (let ((result (while-no-input
                         (let ((g (my/note-graph)))
-                          (cons g (org-note-graph-query-here g buffer-file-name (point)))))))
+                          (cons g (note-terms-here g buffer-file-name (point)))))))
           (when (consp result)
             (unless (and (eq (car result) (car my/notes-last-context))
                          (equal (cdr result) (cdr my/notes-last-context)))
-              (when (cadr result) (org-note-graph-context (car result) (cdr result))))
+              (when (cadr result) (note-context (car result) (cdr result))))
             (setq my/notes-last-context result my/notes-last-point where)))))))
 
 (provide 'my-notes)

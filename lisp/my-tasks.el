@@ -17,8 +17,8 @@
 (require 'seq)
 (require 'subr-x)
 
-(declare-function org-note-graph-vertices "org-note-graph-core" (graph))
-(declare-function org-note-graph-label "org-note-graph-core" (graph vertex))
+(declare-function note-graph-vertices "note-graph" (graph))
+(declare-function note-graph-label "note-graph" (graph vertex))
 (declare-function my/org-graph "my-notes" ())
 
 (defgroup my/tasks nil "Personal project and task workflow." :group 'org)
@@ -161,9 +161,9 @@ When NODE is non-nil, assign a file ID for stable links."
 (defun my/task-agenda-files ()
   "Return the note graph's task files, the extra files and project notes."
   (let* ((graph (my/org-graph))
-         (files (append (cl-loop for v in (org-note-graph-vertices graph)
-                                 for a = (org-note-graph-label graph v)
-                                 when (plist-get a :todo) collect (plist-get a :file))
+         (files (append (cl-loop for v in (note-graph-vertices graph)
+                                 for a = (note-graph-label graph v)
+                                 when (plist-get a :todo) collect (car v))
                         my/task-extra-files (my/project-notes))))
     (delete-dups
      (mapcar #'file-truename

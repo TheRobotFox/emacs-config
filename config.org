@@ -1120,14 +1120,14 @@ Use =C-c C-l= to insert a =rel:= link.
 (use-package org-note-graph
   :straight (:host github :repo "TheRobotFox/org-note-graph"
              :local-repo "~/projects/org-note-graph"
-             :files ("org-note-graph*.el"))
+             :files ("org-note-graph.el" "note-*.el"))
   :after org
   :demand t
   :config
   (require 'my-notes)
-  (setq org-note-graph-graph-function #'my/note-graph
-        org-note-graph-create-function #'my/notes-capture)
-  (org-note-graph-enable-links)
+  (setq note-tools-graph-function #'my/note-graph
+        note-tools-create-function #'my/notes-capture)
+  (note-tools-enable-links)
   (org-link-set-parameters "rel" :face '(:underline (:style dots)))
   (org-link-set-parameters "query" :follow (lambda (path _arg) (my/notes-query path)))
   (add-hook 'org-mode-hook #'my/notes-watch-buffer)
@@ -1136,56 +1136,73 @@ Use =C-c C-l= to insert a =rel:= link.
   (with-eval-after-load 'magit
     (add-hook 'magit-post-refresh-hook #'my/notes-invalidate-all 90))
   (defvar my/notes-context-timer (run-with-idle-timer 0.6 t #'my/notes-follow-context))
-  (keymap-set org-note-graph-context-view-mode-map "g"
+  (require 'note-context)
+  (keymap-set note-context-mode-map "g"
               (lambda () (interactive)
                 (with-selected-window (my/popup-source-window)
-                  (call-interactively #'org-note-graph-context))))
-  (add-to-list 'my/popup-documentation-modes 'org-note-graph-context-view-mode))
+                  (call-interactively #'note-context))))
+  (add-to-list 'my/popup-documentation-modes 'note-context-mode))
 
 (defun my/notes-mark-definition ()
   "Mark the word or region as a definition."
   (interactive)
-  (org-note-graph-mark "def"))
+  (note-links-mark "def"))
 
 (defun my/notes-mark-statement (&optional named)
   "Mark the word or region as a statement; NAMED reads a name."
   (interactive "P")
-  (org-note-graph-mark "satz" (if named (read-string "Statement name: ") "")))
+  (note-links-mark "satz" (if named (read-string "Statement name: ") "")))
 
 (defun my/notes-toggle-context ()
   "Toggle context for the note in the editing window."
   (interactive)
   (my/popup-toggle
    (lambda (buffer) (equal (buffer-name buffer) "*Note context*"))
-   (lambda () (call-interactively #'org-note-graph-context))))
+   (lambda () (call-interactively #'note-context))))
 (keymap-set my/popup-command-map "n" #'my/notes-toggle-context)
 
 (defun my/notes-push-mark (function &rest arguments)
   "Keep generated context positions out of global navigation history."
-  (if (derived-mode-p 'org-note-graph-context-view-mode)
+  (if (derived-mode-p 'note-context-mode)
       (let (global-mark-ring) (apply function arguments))
     (apply function arguments)))
 (advice-add 'push-mark :around #'my/notes-push-mark)
 
 (defun my/notes-query (text)
   (let ((graph (my/note-graph)))
-    (org-note-graph-query graph text (org-note-graph-query-here graph buffer-file-name (point)))))
+    (note-query graph text (note-terms-here graph buffer-file-name (point)))))
+
+(defun my/notes-backlinks ()
+  "Visit a mention of the current term."
+  (interactive)
+  (let* ((graph (my/note-graph))
+         (term (cadr (note-terms-here graph buffer-file-name (point))))
+         (places (mapcar #'car (funcall (note-org-role graph 'mention) term t))))
+    (note-org-visit (note-tools-pick-place graph places))))
+
+(defun my/notes-mentions ()
+  "Visit a term mentioned in the current paragraph, heading or note."
+  (interactive)
+  (let* ((g (my/note-graph)) (at (note-org-at g buffer-file-name (point)))
+         (parent (note-org-role g 'member 'structure))
+         (scope (note-org-chain-find parent at (lambda (v) (memq (cadr v) '(paragraph headline note)))))
+         (mentions (note-org-role g 'mention))
+         (terms (cl-loop for v in (note-graph-reach parent (list scope) t)
+                         append (mapcar #'car (funcall mentions v nil)))))
+    (note-tools-visit g (note-links-pick-term g (seq-uniq terms)))))
 
 (defvar-keymap my/notes-map
   "f" #'my/consult-note
-  "e" #'my/notes-extract
-  "m" #'org-note-graph-merge
-  "w" #'org-note-graph-refile
   "c" #'my/notes-toggle-context
-  "b" (lambda () (interactive) (my/notes-query "? → ."))
-  "l" (lambda () (interactive) (my/notes-query ". → ?"))
-  "t" #'org-note-graph-add-tag
-  "h" #'org-note-graph-lint
+  "b" #'my/notes-backlinks
+  "l" #'my/notes-mentions
+  "t" #'note-links-add-tag
+  "h" #'note-tools-lint
   "r" #'my/notes-refresh
   "C" #'org-id-get-create
   "d" #'my/notes-mark-definition
   "s" #'my/notes-mark-statement
-  "q" #'org-note-graph-query)
+  "q" #'note-query)
 (keymap-global-set "C-c n" my/notes-map)
 #+end_src
 

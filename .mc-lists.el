@@ -22,7 +22,7 @@
 	org-delete-char
 	org-end-of-line
 	org-force-self-insert
-	org-note-graph-mark
+	note-links-mark
 	org-self-insert-command
 	org-yank
 	previous-error-no-select

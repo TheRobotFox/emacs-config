@@ -7,7 +7,7 @@
 (require 'consult)
 (require 'hl-todo)
 (require 'project)
-(cl-eval-when (compile) (require 'org-note-graph-commands))
+(cl-eval-when (compile) (require 'note-tools))
 
 (defvar my/consult-todo-history nil)
 
@@ -71,20 +71,19 @@ PROMPT, PREDICATE, HISTORY and DEFAULTS follow project.el's file reader."
       (pcase action
         ('preview
          (let* ((vertex (cdr (assoc text choices)))
-                (source (and vertex (car (org-note-graph-find-locations graph vertex))))
-                (label (and source (org-note-graph-label graph source)))
-                (buffer (and label (funcall open (plist-get label :file)))))
+                (source (and vertex (car (note-tools-destinations graph vertex))))
+                (buffer (and source (funcall open (car source)))))
            (switch-to-buffer (or buffer origin) 'norecord)
-           (funcall jump action (and buffer (plist-get label :begin)))))
+           (funcall jump action (and buffer (nth 2 source)))))
         ('return (funcall open))))))
 
 (defun my/consult-note ()
   "Find a note with source previews, or capture a new title."
   (interactive)
-  (require 'org-note-graph-commands)
-  (let ((graph (org-note-graph-current-graph)))
-    (org-note-graph-find
-     graph org-note-graph-create-function
+  (require 'note-tools)
+  (let ((graph (funcall note-tools-graph-function)))
+    (note-tools-find
+     graph note-tools-create-function
      (lambda (prompt choices predicate require-match)
        (save-window-excursion
          (when-let* ((editor (and (window-dedicated-p) (get-mru-window))))
