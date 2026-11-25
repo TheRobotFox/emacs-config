@@ -1,0 +1,2 @@
+;;; -*- coding: utf-8; mode: lisp-data -*-
+(("/home/new/org/papers/liesen24_linear_algeb.pdf" . [((pdf-view-bookmark "liesen24_linear_algeb.pdf" (filename . "~/org/papers/liesen24_linear_algeb.pdf") (position . 1) (last-modified 1795436439414193473 . 1000000000) (page . 35) (slice) (size . 2.5478991596638654) (origin) (handler . pdf-view-bookmark-jump-handler)))]))

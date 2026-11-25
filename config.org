@@ -668,7 +668,8 @@ Block comment continuation on =RET=; banners, Doxygen skeletons and source files
 #+begin_src emacs-lisp
 (use-package haskell-mode
   :straight (:pre-build
-             (let ((patch (locate-user-emacs-file "lisp/haskell-ghci-prompt.patch")))
+             (let ((patch (expand-file-name "lisp/haskell-ghci-prompt.patch"
+                                            user-emacs-directory)))
                (unless (or (zerop (call-process "git" nil nil nil "apply" "--reverse" "--check" patch))
                            (zerop (call-process "git" nil nil nil "apply" patch)))
                  (error "Check GHCi startup prompt order against haskell-mode"))))
