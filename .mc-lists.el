@@ -4,6 +4,7 @@
 
 (setq mc/cmds-to-run-for-all
       '(
+	beginning-of-visual-line
 	c-electric-colon
 	c-electric-lt-gt
 	c-electric-paren
@@ -16,13 +17,13 @@
 	kill-sentence
 	kill-visual-line
 	mark-sexp
+	note-links-mark
 	org-beginning-of-line
 	org-ctrl-c-ctrl-c
 	org-cycle
 	org-delete-char
 	org-end-of-line
 	org-force-self-insert
-	note-links-mark
 	org-self-insert-command
 	org-yank
 	previous-error-no-select
@@ -35,6 +36,7 @@
 (setq mc/cmds-to-run-once
       '(
 	compile-goto-error
+	mc--insert-number-and-increase
 	pixel-scroll-precision
 	pixel-scroll-start-momentum
 	read-only-mode

@@ -1115,7 +1115,7 @@ Project tasks use =C-x p C=.
 ** Notes
 *** Note graph
 
-Use =C-c C-l= to insert a =rel:= link.
+Use =C-c n i= for a relation or =C-c C-l= for any Org link.
 
 #+begin_src emacs-lisp
 (use-package org-note-graph
@@ -1129,7 +1129,13 @@ Use =C-c C-l= to insert a =rel:= link.
   (setq note-tools-graph-function #'my/note-graph
         note-tools-create-function #'my/notes-capture)
   (note-tools-enable-links)
-  (org-link-set-parameters "rel" :face '(:underline (:style dots)))
+  (org-link-set-parameters "rel" :face
+    (lambda (path)
+      (save-match-data
+        (if (seq-some (lambda (clause) (eq (plist-get clause :relation) 'characterization))
+                      (note-syntax-read path note-syntax-arrows t))
+            '(:weight semibold :underline (:style dots))
+          '(:underline (:style dots))))))
   (org-link-set-parameters "query" :follow (lambda (path _arg) (my/notes-query path)))
   (add-hook 'org-mode-hook #'my/notes-watch-buffer)
   (add-hook 'my/project-note-hook #'my/project-note-index)
@@ -1144,15 +1150,12 @@ Use =C-c C-l= to insert a =rel:= link.
                   (call-interactively #'note-context))))
   (add-to-list 'my/popup-documentation-modes 'note-context-mode))
 
-(defun my/notes-mark-definition ()
-  "Mark the word or region as a definition."
-  (interactive)
-  (note-links-mark "def"))
-
-(defun my/notes-mark-statement (&optional named)
-  "Mark the word or region as a statement; NAMED reads a name."
-  (interactive "P")
-  (note-links-mark "satz" (if named (read-string "Statement name: ") "")))
+(defun my/notes-insert-relation ()
+  "Insert a rel: link, or edit the Org link at point."
+  (interactive nil org-mode)
+  (if (org-in-regexp org-link-any-re 1 t)
+      (call-interactively #'org-insert-link)
+    (org-insert-link nil (funcall (org-link-get-parameter "rel" :complete)))))
 
 (defun my/notes-toggle-context ()
   "Toggle context for the note in the editing window."
@@ -1177,8 +1180,9 @@ Use =C-c C-l= to insert a =rel:= link.
   "Visit a mention of the current term."
   (interactive)
   (let* ((graph (my/note-graph))
-         (term (cadr (note-terms-here graph buffer-file-name (point))))
-         (places (mapcar #'car (funcall (note-org-role graph 'mention) term t))))
+         (terms (cdr (note-terms-here graph buffer-file-name (point))))
+         (mention (note-org-role graph 'mention))
+         (places (seq-uniq (cl-loop for term in terms append (mapcar #'car (funcall mention term t))))))
     (note-org-visit (note-tools-pick-place graph places))))
 
 (defun my/notes-mentions ()
@@ -1201,8 +1205,7 @@ Use =C-c C-l= to insert a =rel:= link.
   "h" #'note-tools-lint
   "r" #'my/notes-refresh
   "C" #'org-id-get-create
-  "d" #'my/notes-mark-definition
-  "s" #'my/notes-mark-statement
+  "i" #'my/notes-insert-relation
   "q" #'note-query)
 (keymap-global-set "C-c n" my/notes-map)
 #+end_src
