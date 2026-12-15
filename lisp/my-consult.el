@@ -88,10 +88,12 @@ PROMPT, PREDICATE, HISTORY and DEFAULTS follow project.el's file reader."
        (save-window-excursion
          (when-let* ((editor (and (window-dedicated-p) (get-mru-window))))
            (select-window editor 'norecord))
-         (consult--read choices :prompt prompt :category 'org-note-graph
-                        :predicate predicate :require-match require-match
-                        :annotate (plist-get completion-extra-properties :annotation-function)
-                        :state (my/consult--note-preview graph choices)))))))
+         (let ((origin (plist-get completion-extra-properties :annotation-function)))
+           (consult--read choices :prompt prompt :category 'org-note-graph
+                          :predicate predicate :require-match require-match
+                          :annotate (lambda (name)
+                                      (consult--annotate-align name (string-trim-left (funcall origin name))))
+                          :state (my/consult--note-preview graph choices))))))))
 
 (provide 'my-consult)
 ;;; my-consult.el ends here

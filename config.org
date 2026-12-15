@@ -962,7 +962,7 @@ Math input is cdlatex's: TAB expands =fr=, =ceil= and the like in math, =aq= and
 #+begin_src emacs-lisp
 (setopt org-export-backends '(ascii beamer html icalendar latex man odt)
         ;; Proof blocks export as amsthm's proof environment.
-        org-latex-packages-alist '(("" "amsthm") ("" "mathtools")))
+        org-latex-packages-alist '(("" "amsthm") ("" "tikz-cd" t) ("" "mathtools")))
 (use-package htmlize :defer t)
 (with-eval-after-load 'ox-html
   (setopt org-html-prefer-user-labels t))
