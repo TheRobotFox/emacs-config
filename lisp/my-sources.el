@@ -58,6 +58,10 @@ Return its value, or nil when the request fails."
                     (lambda () (let-alist (json-parse-buffer :object-type 'alist :null-object nil)
 					  .best_oa_location.url_for_pdf))))
 
+(defun my/source-key-here ()
+  "Return this Org file's CITEKEY, or nil."
+  (and (derived-mode-p 'org-mode) (org-with-wide-buffer (org-entry-get (point-min) "CITEKEY"))))
+
 (defun my/source--key-where (field value)
   "Return the key of the bibliography entry whose FIELD is VALUE, or nil."
   (seq-find (lambda (key) (string-equal-ignore-case value (or (citar-get-value field key) "")))
@@ -156,8 +160,7 @@ Fill the fields, then C-c C-c cleans the entry and generates its key."
     (make-directory my/source-directory t)
     (set-buffer (find-file-noselect file))
     (widen) (goto-char (point-max))
-    (when (and (> (buffer-size) 0)
-               (not (equal key (save-excursion (goto-char (point-min)) (org-entry-get nil "CITEKEY")))))
+    (when (and (> (buffer-size) 0) (not (equal key (my/source-key-here))))
       (user-error "Existing source file has no matching CITEKEY: %s" file))
     (org-capture-put :source-key key :source-new (= (point-min) (point-max)))))
 
@@ -193,8 +196,14 @@ Fill the fields, then C-c C-c cleans the entry and generates its key."
      (when (org-at-heading-p) (insert "\n") (goto-char (point-min)))
      (org-entry-put nil "CITEKEY" (citar-get-value "=key=" entry)))))
 
+(defun my/source--pdf-p (file)
+  (with-temp-buffer
+    (insert-file-contents-literally file nil 0 5)
+    (equal (buffer-string) "%PDF-")))
+
 (defun my/source-acquire (key)
-  "Fetch KEY's supported PDF lazily, using Citar's library placement."
+  "Fetch KEY's arXiv or open-access PDF into Citar's library and return the file.
+Citar confirms before replacing a file; only a real PDF replaces it."
   (let* ((arxiv (citar-get-value "eprint" key))
          (doi (citar-get-value "doi" key))
          (url (cond ((org-string-nw-p arxiv) (concat "https://arxiv.org/pdf/" arxiv))
@@ -203,17 +212,27 @@ Fill the fields, then C-c C-c cleans the entry and generates its key."
       (funcall citar-add-file-function key
                (list :extension "pdf" :write-file
                      (lambda (destination overwrite)
-                       (url-copy-file url destination overwrite)
-                       (setq file destination)))))
+                       (let ((download (make-temp-file "source-" nil ".pdf")))
+                         (unwind-protect
+                             (progn
+                               (url-copy-file url download t)
+                               (unless (my/source--pdf-p download) (user-error "Not a PDF: %s" url))
+                               (rename-file download destination overwrite)
+                               (setq file destination))
+                           (delete-file download)))))))
     file))
+
+(defun my/source-fetch (key)
+  "Fetch the PDF of this source note or a reference; confirm to replace one."
+  (interactive (list (or (my/source-key-here) (citar-select-ref))))
+  (message "%s" (or (my/source-acquire key) "No arXiv or open-access PDF for this reference")))
 
 (defun my/source-show-document ()
   "Open this source note's document alongside the note in the current frame."
   (interactive)
   (unless (and (derived-mode-p 'org-mode) buffer-file-name) (user-error "Use a source note"))
   (let* ((note (current-buffer))
-         (key (org-with-wide-buffer (save-excursion (goto-char (point-min)) (org-entry-get nil "CITEKEY"))))
-         (_ (unless key (user-error "This note has no CITEKEY")))
+         (key (or (my/source-key-here) (user-error "This note has no CITEKEY")))
          (files (gethash key (citar-get-files (list key))))
          (file (if files (if (cdr files) (completing-read "Document: " files nil t) (car files))
                  (condition-case err (my/source-acquire key)
@@ -228,12 +247,10 @@ Fill the fields, then C-c C-c cleans the entry and generates its key."
 (defun my/source-queue ()
   "Find a reading-tagged note, independently of bibliography and acquisition."
   (interactive)
-  (let* ((graph (my/org-graph))
-         (notes (cl-loop for v in (note-graph-vertices graph)
-                         for a = (note-graph-label graph v)
-                         when (and (eq (cadr v) 'note) (member "reading" (plist-get a :tags)))
-                         collect v)))
-    (note-org-visit (note-tools-pick-place graph notes))))
+  (let ((graph (my/org-graph)))
+    (note-tools-visit graph (note-graph-select
+                             graph (lambda (v a) (and (eq (cadr v) 'note)
+                                                      (member "reading" (plist-get a :tags))))))))
 
 (defun my/source-has-notes ()
   "Return Citar's predicate using one document snapshot."

@@ -27,31 +27,32 @@
 
 (defun my/parsed-note (file)
   (let* ((buffer (find-buffer-visiting file))
-         (modified (and buffer (buffer-modified-p buffer)))
-         (stamp (if modified (cons buffer (buffer-chars-modified-tick buffer))
+         (stamp (if (and buffer (buffer-modified-p buffer))
+                    (cons buffer (buffer-chars-modified-tick buffer))
                   (let ((a (file-attributes file)))
                     (list (file-attribute-modification-time a) (file-attribute-size a)))))
          (cached (gethash file my/parsed-notes)))
     (unless (equal (car cached) stamp)
-      (let ((text (if modified
-                      (with-current-buffer buffer
-                        (org-with-wide-buffer (buffer-substring-no-properties (point-min) (point-max))))
-                    (with-temp-buffer (insert-file-contents file) (buffer-string)))))
-        (setq cached (puthash file (cons stamp (note-org-document file text)) my/parsed-notes))))
+      (setq cached (puthash file (cons stamp (note-org-document file (note-org-source file)))
+                            my/parsed-notes)))
     (cdr cached)))
+
+(defun my/notes-discover ()
+  "Return the note files: the notes tree, project notes and unsaved new notes."
+  (delete-dups
+   (mapcar #'file-truename
+           (append (directory-files-recursively my/notes-directory "\\.org\\'")
+                   (my/project-notes)
+                   (cl-loop for b in (buffer-list)
+                            when (with-current-buffer b
+                                   (and (buffer-modified-p) (my/indexed-note-p)
+                                        (string-suffix-p ".org" buffer-file-name)))
+                            collect (buffer-file-name b))))))
 
 (defun my/org-graph ()
   "Return the document snapshot shared by agenda, reading and note commands."
   (or my/document-snapshot
-      (let* ((files (delete-dups
-                     (mapcar #'file-truename
-                             (append (directory-files-recursively my/notes-directory "\\.org\\'")
-                                     (my/project-notes)
-                                     (cl-loop for b in (buffer-list)
-                                              when (with-current-buffer b
-                                                     (and (buffer-modified-p) (my/indexed-note-p)
-                                                          (string-suffix-p ".org" buffer-file-name)))
-                                              collect (buffer-file-name b))))))
+      (let* ((files (my/notes-discover))
              (graph (note-graph-union #'ignore (mapcar #'my/parsed-note files))))
         (dolist (old (seq-difference my/note-files files #'equal)) (remhash old my/parsed-notes))
         (setq my/note-files files org-id-extra-files files
@@ -100,7 +101,7 @@
                    (equal where my/notes-last-point))
         (let ((result (while-no-input
                         (let ((g (my/note-graph)))
-                          (cons g (note-terms-here g buffer-file-name (point)))))))
+                          (cons g (note-tools-here g))))))
           (when (consp result)
             (unless (and (eq (car result) (car my/notes-last-context))
                          (equal (cdr result) (cdr my/notes-last-context)))

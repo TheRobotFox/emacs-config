@@ -79,6 +79,8 @@ Built-in libraries at their ELPA versions come from Emacs. Pin with =straight-fr
   (put 'minibuffer-history 'history-length 50)
   ;; corfu-history registers itself.
   (add-to-list 'savehist-additional-variables '(kill-ring . 100))
+  ;; Commands may carry large arguments.
+  (add-to-list 'savehist-ignored-variables 'command-history)
   (savehist-mode 1))
 #+end_src
 
@@ -960,7 +962,7 @@ Math input is cdlatex's: TAB expands =fr=, =ceil= and the like in math, =aq= and
 #+begin_src emacs-lisp
 (setopt org-export-backends '(ascii beamer html icalendar latex man odt)
         ;; Proof blocks export as amsthm's proof environment.
-        org-latex-packages-alist '(("" "amsthm")))
+        org-latex-packages-alist '(("" "amsthm") ("" "mathtools")))
 (use-package htmlize :defer t)
 (with-eval-after-load 'ox-html
   (setopt org-html-prefer-user-labels t))
@@ -1114,9 +1116,6 @@ Project tasks use =C-x p C=.
 
 ** Notes
 *** Note graph
-
-Use =C-c n i= for a relation or =C-c C-l= for any Org link.
-
 #+begin_src emacs-lisp
 (use-package org-note-graph
   :straight (:host github :repo "TheRobotFox/org-note-graph"
@@ -1128,7 +1127,7 @@ Use =C-c n i= for a relation or =C-c C-l= for any Org link.
   (require 'my-notes)
   (setq note-tools-graph-function #'my/note-graph
         note-tools-create-function #'my/notes-capture)
-  (note-tools-enable-links)
+  (note-links-enable)
   (org-link-set-parameters "rel" :face
     (lambda (path)
       (save-match-data
@@ -1136,9 +1135,8 @@ Use =C-c n i= for a relation or =C-c C-l= for any Org link.
                       (note-syntax-read path note-syntax-arrows t))
             '(:weight semibold :underline (:style dots))
           '(:underline (:style dots))))))
-  (org-link-set-parameters "query" :follow (lambda (path _arg) (my/notes-query path)))
+  (org-link-set-parameters "query" :follow (lambda (path _arg) (note-query path)))
   (add-hook 'org-mode-hook #'my/notes-watch-buffer)
-  (add-hook 'my/project-note-hook #'my/project-note-index)
   (add-hook 'my/project-note-hook #'my/notes-invalidate-all)
   (with-eval-after-load 'magit
     (add-hook 'magit-post-refresh-hook #'my/notes-invalidate-all 90))
@@ -1172,29 +1170,35 @@ Use =C-c n i= for a relation or =C-c C-l= for any Org link.
     (apply function arguments)))
 (advice-add 'push-mark :around #'my/notes-push-mark)
 
-(defun my/notes-query (text)
-  (let ((graph (my/note-graph)))
-    (note-query graph text (note-terms-here graph buffer-file-name (point)))))
-
 (defun my/notes-backlinks ()
   "Visit a mention of the current term."
   (interactive)
-  (let* ((graph (my/note-graph))
-         (terms (cdr (note-terms-here graph buffer-file-name (point))))
-         (mention (note-org-role graph 'mention))
-         (places (seq-uniq (cl-loop for term in terms append (mapcar #'car (funcall mention term t))))))
-    (note-org-visit (note-tools-pick-place graph places))))
+  (let ((g (my/note-graph)))
+    (note-tools-visit g (note-graph-image (note-graph-role g 'mention) (cdr (note-tools-here g)) t))))
 
 (defun my/notes-mentions ()
   "Visit a term mentioned in the current paragraph, heading or note."
   (interactive)
-  (let* ((g (my/note-graph)) (at (note-org-at g buffer-file-name (point)))
-         (parent (note-org-role g 'member 'structure))
-         (scope (note-org-chain-find parent at (lambda (v) (memq (cadr v) '(paragraph headline note)))))
-         (mentions (note-org-role g 'mention))
-         (terms (cl-loop for v in (note-graph-reach parent (list scope) t)
-                         append (mapcar #'car (funcall mentions v nil)))))
-    (note-tools-visit g (note-links-pick-term g (seq-uniq terms)))))
+  (let* ((g (my/note-graph)) (parent (note-graph-role g 'member 'structure))
+         (scope (note-graph-first parent (car (note-tools-here g))
+                                  (lambda (v) (memq (cadr v) '(paragraph headline note)))))
+         (terms (note-graph-image (note-graph-role g 'mention) (note-graph-reach parent (list scope) t))))
+    (note-tools-visit g (note-tools-destinations g (note-links-pick-term g terms)))))
+
+(defun my/notes-extract ()
+  "Move the subtree at point into a note of its own, leaving a link."
+  (interactive nil org-mode)
+  (note-links-subtree-to-file (my/notes-new-file (org-get-heading t t t t)))
+  (my/notes-invalidate-all))
+
+(defun my/notes-merge ()
+  "Move this note into another one as a subtree and trash its file."
+  (interactive nil org-mode)
+  (let* ((g (my/note-graph)) (delete-by-moving-to-trash t)
+         (targets (note-graph-select g (lambda (v a) (and (plist-get a :org-id)
+                                                          (not (equal (car v) buffer-file-name)))))))
+    (note-links-file-to-subtree (note-tools-pick-place g targets))
+    (my/notes-invalidate-all)))
 
 (defvar-keymap my/notes-map
   "f" #'my/consult-note
@@ -1206,6 +1210,9 @@ Use =C-c n i= for a relation or =C-c C-l= for any Org link.
   "r" #'my/notes-refresh
   "C" #'org-id-get-create
   "i" #'my/notes-insert-relation
+  "R" #'note-links-rename
+  "x" #'my/notes-extract
+  "m" #'my/notes-merge
   "q" #'note-query)
 (keymap-global-set "C-c n" my/notes-map)
 #+end_src
@@ -1236,6 +1243,7 @@ The reading queue is the set of notes tagged =reading=. Citar uses =CITEKEY= to 
     "a" #'my/source-capture
     "b" #'my/source-new-entry
     "s" #'my/source-show-document
+    "f" #'my/source-fetch
     "q" #'my/source-queue
     "B" #'citar-open
     "S" #'citar-open-notes
@@ -1331,8 +1339,11 @@ mbsync (=~/.config/isync/gmail=) syncs Gmail's Inbox, Sent, Drafts and Trash to 
 
 ** PDF
 
+The server binary lives outside straight's build directory, which every package rebuild wipes.
+
 #+begin_src emacs-lisp
 (use-package pdf-tools
   :mode ("\\.pdf\\'" . pdf-view-mode)
+  :custom (pdf-info-epdfinfo-program (expand-file-name "~/.local/bin/epdfinfo"))
   :config (pdf-tools-install t t))
 #+end_src

@@ -9,7 +9,6 @@ Bottom up: self-contained components in `lisp/my-*.el`, wired into workflows
 in `config.org`, which tangles to `init.el` (never edit it directly).
 org-note-graph and struktur.el, a structural editing experiment, live in
 `~/projects/` with their own guidelines.
-`plan.org` is the current improvement plan; `backlog.org` collects open ideas.
 
 ## Taste
 
@@ -23,7 +22,5 @@ org-note-graph and struktur.el, a structural editing experiment, live in
 
 - `emacs` is an emacsclient alias here; use `/usr/bin/emacs` for batch runs.
 - Tangle: `/usr/bin/emacs -Q --batch --eval '(progn (require (quote org)) (org-babel-tangle-file "config.org"))'`
-- Smoke test: `/usr/bin/emacs -Q --batch -l tests/smoke.el` tangles config.org into a
-  sandbox and loads it; straight rebuilds there, not in the daemon.
-- Upgrades: `straight-pull-all`, the smoke test, then freeze with
-  `/usr/bin/emacs -Q --batch -l tests/smoke.el --eval '(straight-freeze-versions t)'`.
+- Tests are local only: `/usr/bin/emacs -Q --batch -L straight/build/org -L lisp -l tests/config-tests.el -f ert-run-tests-batch-and-exit`.
+- org-note-graph: `make EMACS=/usr/bin/emacs check test` in its repository; straight rebuilds it on restart.

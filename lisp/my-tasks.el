@@ -17,8 +17,7 @@
 (require 'seq)
 (require 'subr-x)
 
-(declare-function note-graph-vertices "note-graph" (graph))
-(declare-function note-graph-label "note-graph" (graph vertex))
+(declare-function note-graph-select "note-graph" (graph predicate))
 (declare-function my/org-graph "my-notes" ())
 
 (defgroup my/tasks nil "Personal project and task workflow." :group 'org)
@@ -154,17 +153,11 @@ When NODE is non-nil, assign a file ID for stable links."
         for note = (and (not (file-remote-p root)) (file-directory-p root) (my/project-note-path root))
         when (and note (file-exists-p note)) collect note))
 
-(defun my/project-note-index ()
-  "Let org-id, and so the note index, know the project note in this buffer."
-  (add-to-list 'org-id-extra-files buffer-file-name))
-
 (defun my/task-agenda-files ()
   "Return the note graph's task files, the extra files and project notes."
   (let* ((graph (my/org-graph))
-         (files (append (cl-loop for v in (note-graph-vertices graph)
-                                 for a = (note-graph-label graph v)
-                                 when (plist-get a :todo) collect (car v))
-                        my/task-extra-files (my/project-notes))))
+         (tasks (note-graph-select graph (lambda (_ a) (plist-get a :todo))))
+         (files (append (mapcar #'car tasks) my/task-extra-files (my/project-notes))))
     (delete-dups
      (mapcar #'file-truename
              (seq-filter #'my/task--available-file-p (mapcar #'expand-file-name files))))))

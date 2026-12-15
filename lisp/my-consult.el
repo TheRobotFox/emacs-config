@@ -81,7 +81,7 @@ PROMPT, PREDICATE, HISTORY and DEFAULTS follow project.el's file reader."
   "Find a note with source previews, or capture a new title."
   (interactive)
   (require 'note-tools)
-  (let ((graph (funcall note-tools-graph-function)))
+  (let ((graph (note-tools-graph)))
     (note-tools-find
      graph note-tools-create-function
      (lambda (prompt choices predicate require-match)
